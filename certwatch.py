@@ -73,9 +73,14 @@ def _open_tcp(host, port, timeout):
     return sock
 
 
+def normalize_domain(domain):
+    """Normalize a hostname by trimming whitespace, lowercasing, and removing a final dot."""
+    return domain.strip().rstrip(".").lower()
+
+
 def check_domain(domain, port=DEFAULT_PORT, timeout=DEFAULT_TIMEOUT):
     """Return a result dict for one domain: status, expiry, days_left, issuer, error."""
-    host = domain.strip().split("/")[0].split(":")[0]
+    host = normalize_domain(domain)
     result = {"domain": host, "port": port}
     try:
         ctx = ssl.create_default_context()
@@ -95,9 +100,9 @@ def check_domain(domain, port=DEFAULT_PORT, timeout=DEFAULT_TIMEOUT):
                         "issuer": issuer.get("organizationName", "unknown"),
                     }
                 )
-        except Exception as exc:  # DNS failure, refused connection, bad cert, timeout...
-            result.update({"status": "error", "error": f"{type(exc).__name__}: {exc}"})
-        return result
+    except Exception as exc:  # DNS failure, refused connection, bad cert, timeout...
+        result.update({"status": "error", "error": f"{type(exc).__name__}: {exc}"})
+    return result
 
 
 def classify(result, warn_days):
@@ -118,7 +123,16 @@ def load_domains(args):
                 line = line.strip()
                 if line and not line.startswith("#"):
                     domains.append(line)
-    return domains
+
+    unique_domains = []
+    seen = set()
+    for domain in domains:
+        normalized = normalize_domain(domain)
+        if normalized and normalized not in seen:
+            seen.add(normalized)
+            unique_domains.append(normalized)
+
+    return unique_domains
 
 
 def main(argv=None):
