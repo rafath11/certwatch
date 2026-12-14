@@ -59,10 +59,20 @@ def _open_tcp(host, port, timeout):
     if not proxy.hostname:
         raise OSError("invalid proxy URL: missing hostname")
 
+    proxy_scheme = proxy.scheme.lower()
+    default_proxy_port = {
+        "http": 80,
+        "https": 443,
+    }.get(proxy_scheme, 8080)
     sock = socket.create_connection(
-        (proxy.hostname, proxy.port or 8080),
+        (proxy.hostname, proxy.port or default_proxy_port),
         timeout=timeout,
     )
+    if proxy_scheme == "https":
+        sock = ssl.create_default_context().wrap_socket(
+            sock,
+            server_hostname=proxy.hostname,
+        )
 
     connect = f"CONNECT {host}:{port} HTTP/1.1\r\nHost: {host}:{port}\r\n"
     if proxy.username:
@@ -269,7 +279,7 @@ def main(argv=None):
         "--timeout",
         type=int,
         default=DEFAULT_TIMEOUT,
-        help="Per-domain timeout in seconds.",
+        help="Per-domain timeout in seconds (default 10).",
     )
 
     args = parser.parse_args(argv)
