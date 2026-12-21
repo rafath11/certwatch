@@ -21,6 +21,7 @@ Exit codes: 0 = everything outside the warn window (or failures tolerated by --f
 
 import argparse
 import base64
+import ipaddress
 import json
 import os
 import socket
@@ -74,7 +75,11 @@ def _open_tcp(host, port, timeout):
             server_hostname=proxy.hostname,
         )
 
-    connect = f"CONNECT {host}:{port} HTTP/1.1\r\nHost: {host}:{port}\r\n"
+    connect_host = f"[{host}]" if ":" in host else host
+    connect = (
+        f"CONNECT {connect_host}:{port} HTTP/1.1\r\n"
+        f"Host: {connect_host}:{port}\r\n"
+    )
     if proxy.username:
         password = proxy.password or ""
         creds = base64.b64encode(
@@ -143,6 +148,20 @@ def _dns_name_matches(pattern, hostname):
 
 def _certificate_matches_hostname(cert, hostname):
     """Verify hostname against DNS SANs, or CNs only when no DNS SAN exists."""
+    try:
+        host_ip = ipaddress.ip_address(hostname)
+    except ValueError:
+        host_ip = None
+    if host_ip is not None:
+        for san_type, san_value in cert.get("subjectAltName", ()):
+            if san_type == "IP Address":
+                try:
+                    if ipaddress.ip_address(san_value) == host_ip:
+                        return True
+                except ValueError:
+                    continue
+        return False
+
     dns_sans = []
     has_dns_san = False
     for san_type, san_value in cert.get("subjectAltName", ()):
